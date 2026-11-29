@@ -14,7 +14,7 @@ jobs:
 
       - name: Scripts can be run and parse
         run: |
-          for f in build.sh tools/make_icon.sh tools/make_cert.sh; do
+          for f in build.sh tools/make_icon.sh tools/make_cert.sh tools/make_dmg.sh; do
             test -x "$f" || { echo "$f is not executable"; exit 1; }
             zsh -n "$f"
           done

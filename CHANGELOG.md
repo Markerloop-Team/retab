@@ -15,3 +15,4 @@ The first version.
 - Dock badges on the icons; what is playing, for Music and Spotify.
 - Uses the shortcut the Mac already has for switching apps, and falls back to Option-Tab if the system does not hand it over.
 - No keyboard listening: only system-registered shortcuts.
+- The download is signed with an Apple Developer ID and notarised by Apple; `tools/make_dmg.sh` builds it.
