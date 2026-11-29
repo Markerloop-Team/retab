@@ -10,7 +10,7 @@
 
 Free to use, open source, MIT.
 
-> **Early alpha.** Retab is new and has been used on one Mac (macOS 26, Google Chrome in English). It is not signed with an Apple Developer ID. Expect rough edges and tell us about them.
+> **Early alpha.** Retab is new and has been used on one Mac (macOS 26, Google Chrome in English). Expect rough edges and tell us about them.
 
 ## Why
 
@@ -52,6 +52,12 @@ Nothing leaves your Mac: there is no network code in Retab at all. It keeps a sm
 | Browser | Google Chrome for profile pictures and colours. Other Chromium browsers get one icon per profile, with a letter instead of a picture. |
 | Permissions | Accessibility only — to read window titles and to bring one particular window forward. |
 | To build | Xcode Command Line Tools |
+
+## Install
+
+Download **[Retab-0.1.0.dmg](https://github.com/Markerloop-Team/retab/releases/download/v0.1.0/Retab-0.1.0.dmg)** (under 1 MB), open it and drag Retab into Applications. Open Retab from Applications and give it Accessibility when it asks.
+
+The download is signed with an Apple Developer ID and notarised by Apple, so macOS only asks once whether to open an app downloaded from the internet.
 
 ## Build
 

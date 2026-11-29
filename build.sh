@@ -2,7 +2,7 @@
 # Builds Retab.app next to this script. Needs only the Xcode Command Line Tools (clang).
 set -euo pipefail
 cd "$(dirname "$0")"
-APP=Retab.app
+APP="${RETAB_APP:-Retab.app}"   # tools/make_dmg.sh builds its copy elsewhere, away from the one in use
 VERSION="$(cat VERSION)"   # the one place the version lives
 rm -rf "$APP"   # start clean, so nothing from an older build rides along
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -31,12 +31,20 @@ EOF
 # Signed with the local "Retab Dev" certificate when this Mac has one (tools/make_cert.sh makes it):
 # macOS then sees every rebuild as the same app, and its permissions stay. Without the certificate
 # the signature is ad-hoc — enough to run, but permissions have to be granted again after each build.
+#
+# RETAB_SIGN_IDENTITY names another certificate; tools/make_dmg.sh passes an Apple "Developer ID
+# Application" one, and the app is then signed for distribution: hardened runtime and a secure timestamp.
 KEYCHAIN="$HOME/Library/Keychains/retab-dev.keychain-db"
-if [[ -f "$KEYCHAIN" ]]; then
+if [[ -n "${RETAB_SIGN_IDENTITY:-}" ]]; then
+  STAMP=(--timestamp)
+  [[ "$RETAB_SIGN_IDENTITY" == "-" ]] && STAMP=()   # "-" rehearses the hardened build without a certificate
+  codesign --force --sign "$RETAB_SIGN_IDENTITY" --options runtime "${STAMP[@]}" --identifier app.retab.mac "$APP"
+  codesign --verify --deep --strict "$APP"
+elif [[ -f "$KEYCHAIN" ]]; then
   security unlock-keychain -p retab-dev "$KEYCHAIN"   # it is locked again after a restart
   codesign --force --sign "Retab Dev" --keychain "$KEYCHAIN" --identifier app.retab.mac "$APP"
   codesign --verify "$APP"
 else
   codesign --force --sign - --identifier app.retab.mac "$APP"
 fi
-echo "Built $PWD/$APP"
+echo "Built $APP"
