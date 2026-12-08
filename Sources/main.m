@@ -87,7 +87,7 @@ static int RunWatcher(pid_t pid) {
     struct kevent event;
     kevent(kq, NULL, 0, &event, 1, NULL);
     // Another Retab may have taken the shortcut over in the meantime; then it is that one's to keep.
-    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:@"app.retab.mac"])
+    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier ?: @"app.retab.mac"])
         if (app.processIdentifier != pid && app.processIdentifier != getpid() && !app.terminated) {
             Log(@"watcher: Retab %d ended, another one (%d) runs; leaving Command-Tab to it", pid, app.processIdentifier);
             return 0;
@@ -917,6 +917,9 @@ static OSStatus HotKeyPressed(EventHandlerCallRef next, EventRef event, void *re
     BOOL _active;        // the modifier is held and a list is built
     BOOL _shown;         // ... and the panel is on screen
     NSUInteger _round;   // tells a late "show" or "hide" that its switch is over
+    NSWindow *_setup;    // says that Retab runs, and what it still needs
+    NSTextField *_setupTitle, *_setupBody;
+    NSButton *_setupButton, *_setupFix;
     NSMutableArray<NSNumber *> *_recent;                   // window ids, most recently used first
     NSMutableSet<NSNumber *> *_searching;                  // apps being searched for far windows right now
 }
@@ -999,10 +1002,6 @@ static OSStatus HotKeyPressed(EventHandlerCallRef next, EventRef event, void *re
         return;
     }
 
-    // Ask for the one permission the first time; macOS shows its own dialog. (Not in the demo: run
-    // from a terminal, the request would be made in the terminal's name.)
-    if (!AXIsProcessTrusted()) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
-
     EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
     InstallEventHandler(GetApplicationEventTarget(), HotKeyPressed, 1, &pressed, (__bridge void *)self, NULL);
     _navKeys = [NSMutableArray array];
@@ -1010,7 +1009,21 @@ static OSStatus HotKeyPressed(EventHandlerCallRef next, EventRef event, void *re
     [self useOptionTab];   // until Accessibility is allowed and the system's shortcut is proven to reach us
 
     [self syncPermissions];
-    [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(NSTimer *t) { [self syncPermissions]; }];
+    [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) { [self syncPermissions]; }];
+    // A window of our own the first time, and for as long as the permission is missing: an app that
+    // lives in the menu bar otherwise starts without a sign that it did. (Not in the demo: run from
+    // a terminal, the request would be made in the terminal's name.)
+    if (!_trusted || ![NSUserDefaults.standardUserDefaults boolForKey:@"welcomed"]) [self showSetup];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSWindow *w = self->_statusItem.button.window;
+        Log(@"menu bar icon: visible %d, on screen %d, at %@", self->_statusItem.visible, (w.occlusionState & NSWindowOcclusionStateVisible) != 0, NSStringFromRect(w.frame));
+    });
+}
+
+// Opened again while it runs — from Applications, Spotlight, the Dock: say that it runs.
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    [self showSetup];
+    return NO;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)n {
@@ -1079,6 +1092,7 @@ static NSString *ShortcutName(UInt32 key, CGEventFlags flags) {
         if (self->_testFired) { Log(@"shortcut test: the system handed it over"); return; }
         Log(@"shortcut test: FAILED, the system keeps it; back to Option-Tab");
         [self useOptionTab];
+        [self refreshSetup];   // it names the shortcut
     });
 }
 
@@ -1104,10 +1118,13 @@ static NSString *ShortcutName(UInt32 key, CGEventFlags flags) {
     } else if (gTookOver) {
         [self useOptionTab];
     }
+    // Allowed while the window waited for it: come forward and say so. Taken away: say that too.
+    if (!trusted || _setup.visible || ![NSUserDefaults.standardUserDefaults boolForKey:@"welcomed"]) [self showSetup];
 }
 
 - (void)hotKey:(UInt32)which {
     if (_testing) { _testFired = YES; return; }
+    if (!_trusted && !_active) { [self showSetup]; return; }   // without the permission the panel would be empty
     if (!_active) {
         if (which == kHotNext || which == kHotPrevious) [self beginSwitch:which == kHotPrevious];
         return;
@@ -1536,11 +1553,95 @@ static NSString *ShortcutName(UInt32 key, CGEventFlags flags) {
 
 #pragma mark Menu
 
+// Always Retab's own sign, so that it is known in the menu bar; a "!" next to it while it cannot work.
 - (void)refreshIcon {
-    NSString *symbol = _trusted ? @"macwindow.on.rectangle" : @"exclamationmark.triangle";
-    NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:@"Retab"];
+    NSImage *image = [NSImage imageWithSystemSymbolName:@"macwindow.on.rectangle" accessibilityDescription:@"Retab"];
     image.template = YES;
     _statusItem.button.image = image;
+    _statusItem.button.imagePosition = _trusted ? NSImageOnly : NSImageLeft;
+    _statusItem.button.title = _trusted ? @"" : @"!";
+}
+
+#pragma mark The window
+
+- (void)showSetup {
+    if (!_setup) {
+        NSImageView *icon = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+        [icon.widthAnchor constraintEqualToConstant:72].active = YES;
+        [icon.heightAnchor constraintEqualToConstant:72].active = YES;
+        _setupTitle = [NSTextField labelWithString:@""];
+        _setupTitle.font = [NSFont systemFontOfSize:17 weight:NSFontWeightSemibold];
+        _setupBody = [NSTextField wrappingLabelWithString:@""];
+        _setupBody.alignment = NSTextAlignmentCenter;
+        _setupBody.selectable = NO;
+        [_setupBody.widthAnchor constraintEqualToConstant:380].active = YES;
+        _setupButton = [NSButton buttonWithTitle:@"" target:self action:@selector(setupPressed:)];
+        _setupButton.controlSize = NSControlSizeLarge;
+        _setupButton.keyEquivalent = @"\r";
+        _setupFix = [NSButton buttonWithTitle:@"Already switched on, but nothing changes? Ask again from scratch" target:self action:@selector(resetPermission:)];
+        _setupFix.bordered = NO;
+        _setupFix.controlSize = NSControlSizeSmall;
+        _setupFix.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+        _setupFix.contentTintColor = NSColor.linkColor;
+        NSStackView *stack = [NSStackView stackViewWithViews:@[icon, _setupTitle, _setupBody, _setupButton, _setupFix]];
+        stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+        stack.spacing = 14;
+        stack.edgeInsets = NSEdgeInsetsMake(28, 36, 24, 36);
+        [stack setCustomSpacing:20 afterView:_setupBody];
+        _setup = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 452, 300) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+                                               backing:NSBackingStoreBuffered defer:NO];
+        _setup.title = @"Retab";
+        _setup.releasedWhenClosed = NO;
+        _setup.contentView = stack;
+        [_setup center];
+    }
+    [self refreshSetup];
+    [NSApp activateIgnoringOtherApps:YES];
+    [_setup makeKeyAndOrderFront:nil];
+}
+
+- (void)refreshSetup {
+    if (!_setup) return;
+    NSDictionary *plain = @{NSFontAttributeName: [NSFont systemFontOfSize:13], NSForegroundColorAttributeName: NSColor.secondaryLabelColor};
+    NSMutableAttributedString *body;
+    if (_trusted) {
+        _setupTitle.stringValue = @"Retab is ready";
+        body = [[NSMutableAttributedString alloc] initWithString:[NSString stringWithFormat:@"Press %@ to switch apps, as always — only now every Chrome profile has an icon of its own.\n\nRetab stays in the menu bar. Its icon there is ", ShortcutName(_key, _heldFlags)] attributes:plain];
+        NSTextAttachment *sign = [NSTextAttachment new];
+        sign.image = [NSImage imageWithSystemSymbolName:@"macwindow.on.rectangle" accessibilityDescription:@"Retab"];
+        [body appendAttributedString:[NSAttributedString attributedStringWithAttachment:sign]];
+        [body appendAttributedString:[[NSAttributedString alloc] initWithString:@" — click it to quit Retab." attributes:plain]];
+        _setupButton.title = @"Got It";
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"welcomed"];
+    } else {
+        _setupTitle.stringValue = @"Retab is running — one step left";
+        body = [[NSMutableAttributedString alloc] initWithString:@"To show your windows and switch between them, Retab needs the Accessibility permission. It never looks at the screen and does not listen to the keyboard.\n\nSwitch Retab on in the list in System Settings. This window will notice by itself — no restart needed." attributes:plain];
+        _setupButton.title = @"Open Accessibility Settings…";
+    }
+    NSMutableParagraphStyle *centred = [NSMutableParagraphStyle new];
+    centred.alignment = NSTextAlignmentCenter;
+    [body addAttribute:NSParagraphStyleAttributeName value:centred range:NSMakeRange(0, body.length)];
+    _setupBody.attributedStringValue = body;
+    _setupFix.hidden = _trusted;
+    [_setup setContentSize:_setup.contentView.fittingSize];
+}
+
+- (void)setupPressed:(id)sender {
+    if (_trusted) [_setup close];
+    else [self openAccessibility:nil];
+}
+
+// macOS remembers the permission for one particular signature of an app. A record left by another
+// build of Retab shows as switched on in System Settings and still does not count for this one;
+// nothing the user does in that list helps. Forgetting the record and asking again does.
+- (void)resetPermission:(id)sender {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/tccutil"];
+    task.arguments = @[@"reset", @"Accessibility", NSBundle.mainBundle.bundleIdentifier ?: @"app.retab.mac"];
+    NSError *err = nil;
+    if ([task launchAndReturnError:&err]) [task waitUntilExit];
+    Log(@"accessibility: record forgotten to ask again (%@)", err ? err.localizedDescription : [NSString stringWithFormat:@"tccutil %d", task.terminationStatus]);
+    [self openAccessibility:nil];
 }
 
 - (void)menuNeedsUpdate:(NSMenu *)menu {
@@ -1551,7 +1652,7 @@ static NSString *ShortcutName(UInt32 key, CGEventFlags flags) {
     [menu addItem:NSMenuItem.separatorItem];
 
     BOOL ax = AXIsProcessTrusted();
-    NSMenuItem *a = [menu addItemWithTitle:ax ? @"Accessibility: allowed" : @"Allow Accessibility…" action:ax ? nil : @selector(openAccessibility:) keyEquivalent:@""];
+    NSMenuItem *a = [menu addItemWithTitle:ax ? @"Accessibility: allowed" : @"Allow Accessibility…" action:ax ? nil : @selector(showSetup) keyEquivalent:@""];
     a.target = self;
     [menu addItem:NSMenuItem.separatorItem];
 

@@ -4,6 +4,17 @@ What changed in Retab, newest first.
 
 ## [Unreleased]
 
+## [0.1.1]
+
+The first start says what is going on.
+
+- A window on the first start: Retab is running, and what it still needs. It notices the Accessibility permission by itself and says when Retab is ready; no restart.
+- Opening Retab again while it runs shows that window, instead of nothing.
+- The shortcut pressed before the permission is given shows that window, instead of an empty panel.
+- The menu bar always carries Retab's own icon, with a "!" while it cannot work.
+- "Ask again from scratch" in that window, for a Mac where Retab shows as switched on in System Settings and still is not allowed: a record left by another build of Retab.
+- A build made with `./build.sh` is now `app.retab.mac.dev` to macOS, so its permission no longer gets in the way of the downloaded app on the same Mac.
+
 ## [0.1.0]
 
 The first version.

@@ -55,7 +55,7 @@ Nothing leaves your Mac: there is no network code in Retab at all. It keeps a sm
 
 ## Install
 
-Download **[Retab-0.1.0.dmg](https://github.com/Markerloop-Team/retab/releases/download/v0.1.0/Retab-0.1.0.dmg)** (under 1 MB), open it and drag Retab into Applications. Open Retab from Applications and give it Accessibility when it asks.
+Download **[Retab-0.1.1.dmg](https://github.com/Markerloop-Team/retab/releases/download/v0.1.1/Retab-0.1.1.dmg)** (under 1 MB), open it and drag Retab into Applications. Open Retab from Applications: a window says that it runs and asks for Accessibility; once that is given, the window says Retab is ready.
 
 The download is signed with an Apple Developer ID and notarised by Apple, so macOS only asks once whether to open an app downloaded from the internet.
 
