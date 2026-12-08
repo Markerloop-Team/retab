@@ -8,6 +8,7 @@
 #import <Carbon/Carbon.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <QuartzCore/QuartzCore.h>
+#import <CommonCrypto/CommonDigest.h>
 #import <signal.h>
 #import <sys/event.h>
 
@@ -31,6 +32,26 @@ static void Log(NSString *format, ...) {
         fprintf(file, "%s %s\n", [stamp stringFromDate:NSDate.date].UTF8String, line.UTF8String);
         fflush(file);
     }
+}
+
+static int RunTool(NSString *tool, NSArray<NSString *> *arguments) {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:tool];
+    task.arguments = arguments;
+    task.standardOutput = task.standardError = [NSFileHandle fileHandleWithNullDevice];
+    if (![task launchAndReturnError:nil]) return -1;
+    [task waitUntilExit];
+    return task.terminationStatus;
+}
+
+static NSString *SHA256OfFile(NSString *path) {
+    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+    if (!data) return nil;
+    unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, hash);
+    NSMutableString *hex = [NSMutableString new];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", hash[i]];
+    return hex;
 }
 
 #pragma mark - Private system calls
@@ -917,6 +938,10 @@ static OSStatus HotKeyPressed(EventHandlerCallRef next, EventRef event, void *re
     BOOL _active;        // the modifier is held and a list is built
     BOOL _shown;         // ... and the panel is on screen
     NSUInteger _round;   // tells a late "show" or "hide" that its switch is over
+    NSURL *_updateURL;       // the release page, the way out when Retab cannot update itself
+    NSURL *_updateImage;     // the disk image of the newest release
+    NSString *_updateVersion, *_updateDigest;
+    BOOL _updateNewer, _updating;
     NSWindow *_setup;    // says that Retab runs, and what it still needs
     NSTextField *_setupTitle, *_setupBody;
     NSButton *_setupButton, *_setupFix;
@@ -1014,6 +1039,9 @@ static OSStatus HotKeyPressed(EventHandlerCallRef next, EventRef event, void *re
     // lives in the menu bar otherwise starts without a sign that it did. (Not in the demo: run from
     // a terminal, the request would be made in the terminal's name.)
     if (!_trusted || ![NSUserDefaults.standardUserDefaults boolForKey:@"welcomed"]) [self showSetup];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self checkForUpdate]; });
+    NSTimer *daily = [NSTimer timerWithTimeInterval:24 * 3600 repeats:YES block:^(NSTimer *t) { [self checkForUpdate]; }];
+    [NSRunLoop.mainRunLoop addTimer:daily forMode:NSRunLoopCommonModes];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         NSWindow *w = self->_statusItem.button.window;
         Log(@"menu bar icon: visible %d, on screen %d, at %@", self->_statusItem.visible, (w.occlusionState & NSWindowOcclusionStateVisible) != 0, NSStringFromRect(w.frame));
@@ -1553,13 +1581,146 @@ static NSString *ShortcutName(UInt32 key, CGEventFlags flags) {
 
 #pragma mark Menu
 
-// Always Retab's own sign, so that it is known in the menu bar; a "!" next to it while it cannot work.
+// Always Retab's own sign, so that it is known in the menu bar; a mark next to it when it has something to say.
 - (void)refreshIcon {
     NSImage *image = [NSImage imageWithSystemSymbolName:@"macwindow.on.rectangle" accessibilityDescription:@"Retab"];
     image.template = YES;
     _statusItem.button.image = image;
-    _statusItem.button.imagePosition = _trusted ? NSImageOnly : NSImageLeft;
-    _statusItem.button.title = _trusted ? @"" : @"!";
+    NSString *mark = !_trusted ? @"!" : _updateNewer ? @"•" : @"";   // "•": a newer version is out, see the menu
+    _statusItem.button.imagePosition = mark.length ? NSImageLeft : NSImageOnly;
+    _statusItem.button.title = mark;
+}
+
+#pragma mark Updates
+
+// Once a day Retab asks GitHub for the number of the newest release — the one thing it ever asks
+// the network for by itself. Nothing about the user or the Mac is sent. A newer version shows up as
+// a line in the menu and a "•" next to the icon; nothing is downloaded or installed without a click.
+// Switch it off with: defaults write app.retab.mac checkForUpdates -bool NO
+- (void)checkForUpdate {
+    id wanted = [NSUserDefaults.standardUserDefaults objectForKey:@"checkForUpdates"];
+    if ((wanted && ![wanted boolValue]) || _updating) return;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.github.com/repos/Markerloop-Team/retab/releases?per_page=1"]];
+    request.timeoutInterval = 15;
+    [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSArray *list = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSDictionary *release = [list isKindOfClass:NSArray.class] ? list.firstObject : nil;
+        NSString *tag = [release isKindOfClass:NSDictionary.class] ? release[@"tag_name"] : nil;
+        NSString *page = [release isKindOfClass:NSDictionary.class] ? release[@"html_url"] : nil;
+        if (![tag isKindOfClass:NSString.class] || ![page isKindOfClass:NSString.class]) return;
+        if (![page hasPrefix:@"https://github.com/Markerloop-Team/retab/"]) return;
+        NSString *newest = [tag hasPrefix:@"v"] ? [tag substringFromIndex:1] : tag;
+        NSString *mine = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"0";
+        BOOL newer = [newest compare:mine options:NSNumericSearch] == NSOrderedDescending;
+        // The disk image attached to that release, and the checksum GitHub publishes for it.
+        NSString *image = nil, *digest = nil;
+        NSString *imageName = [NSString stringWithFormat:@"Retab-%@.dmg", newest];
+        NSArray *assets = [release[@"assets"] isKindOfClass:NSArray.class] ? release[@"assets"] : @[];
+        for (NSDictionary *asset in assets) {
+            if (![asset isKindOfClass:NSDictionary.class] || ![asset[@"name"] isEqual:imageName]) continue;
+            NSString *url = asset[@"browser_download_url"], *sum = asset[@"digest"];
+            if ([url isKindOfClass:NSString.class] && [url hasPrefix:@"https://github.com/Markerloop-Team/retab/releases/download/"]) image = url;
+            if ([sum isKindOfClass:NSString.class] && [sum hasPrefix:@"sha256:"]) digest = [sum substringFromIndex:7];
+        }
+        Log(@"update: the newest release is %@, this is %@", newest, mine);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_updating) return;
+            self->_updateURL = [NSURL URLWithString:page];
+            self->_updateImage = image ? [NSURL URLWithString:image] : nil;
+            self->_updateVersion = newest;
+            self->_updateDigest = digest;
+            self->_updateNewer = newer;
+            [self refreshIcon];
+            // For checking an update without a click: RETAB_UPDATE_NOW=1 in the environment.
+            if (newer && getenv("RETAB_UPDATE_NOW")) [self installUpdate];
+        });
+    }] resume];
+}
+
+- (void)openUpdate { if (_updateURL) [NSWorkspace.sharedWorkspace openURL:_updateURL]; }
+
+// A click on the update line: download the new Retab, put it in place of this one, start it.
+// Whenever that is not possible — the folder cannot be written to, the download does not check out —
+// the release page opens instead.
+- (void)installUpdate {
+    if (_updating) return;
+    NSString *app = NSBundle.mainBundle.bundlePath;
+    NSString *folder = app.stringByDeletingLastPathComponent;
+    if (!_updateImage || ![app.pathExtension isEqual:@"app"] || ![NSFileManager.defaultManager isWritableFileAtPath:folder]) {
+        [self openUpdate];
+        return;
+    }
+    _updating = YES;
+    NSString *version = _updateVersion, *digest = _updateDigest;
+    Log(@"update: downloading %@", version);
+    [[NSURLSession.sharedSession downloadTaskWithURL:_updateImage completionHandler:^(NSURL *file, NSURLResponse *response, NSError *error) {
+        NSInteger code = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        NSString *staged = [folder stringByAppendingPathComponent:@".Retab-update.app"];
+        NSString *problem = (file && code == 200)
+            ? [self stageUpdateFrom:file.path version:version digest:digest at:staged]
+            : [NSString stringWithFormat:@"the download failed (%ld): %@", (long)code, error.localizedDescription];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (problem) {
+                Log(@"update: %@", problem);
+                [NSFileManager.defaultManager removeItemAtPath:staged error:nil];
+                self->_updating = NO;
+                [self openUpdate];
+                return;
+            }
+            [self swapInUpdate:staged over:app];
+        });
+    }] resume];
+}
+
+// Unpacks the downloaded disk image next to the running app and checks that what came out is
+// the Retab that was promised, signed by the same developer as this one. Returns what went wrong, or nil.
+- (NSString *)stageUpdateFrom:(NSString *)download version:(NSString *)version digest:(NSString *)digest at:(NSString *)staged {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (digest && ![SHA256OfFile(download) isEqual:digest]) return @"the download does not match the checksum of the release";
+    NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"retab-update-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+    NSString *image = [work stringByAppendingPathComponent:@"Retab.dmg"], *mount = [work stringByAppendingPathComponent:@"mount"];
+    NSString *problem = nil;
+    if (![fm createDirectoryAtPath:mount withIntermediateDirectories:YES attributes:nil error:nil] || ![fm moveItemAtPath:download toPath:image error:nil]) {
+        problem = @"no room to unpack the download";
+    } else if (RunTool(@"/usr/bin/hdiutil", @[@"attach", @"-nobrowse", @"-readonly", @"-noautoopen", @"-mountpoint", mount, image]) != 0) {
+        problem = @"the disk image does not open";
+    } else {
+        [fm removeItemAtPath:staged error:nil];
+        if (RunTool(@"/usr/bin/ditto", @[[mount stringByAppendingPathComponent:@"Retab.app"], staged]) != 0) problem = @"the new app could not be copied next to this one";
+        RunTool(@"/usr/bin/hdiutil", @[@"detach", @"-force", mount]);
+    }
+    [fm removeItemAtPath:work error:nil];
+    if (problem) return problem;
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[staged stringByAppendingPathComponent:@"Contents/Info.plist"]];
+    if (![info[@"CFBundleIdentifier"] isEqual:NSBundle.mainBundle.bundleIdentifier] || ![info[@"CFBundleShortVersionString"] isEqual:version]) return @"the disk image holds something other than the promised Retab";
+    if (RunTool(@"/usr/bin/codesign", @[@"--verify", @"--deep", @"--strict", @"-R=anchor apple generic and certificate leaf[subject.OU] = B9HLXJHD88", staged]) != 0) return @"the new app is damaged or signed by somebody else";
+    return nil;
+}
+
+// The swap needs this app gone, so a small script outlives it: waits for the exit, moves the old
+// app aside, the new one in, and starts it. If the new one will not move in, the old one comes back.
+- (void)swapInUpdate:(NSString *)staged over:(NSString *)app {
+    NSString *script =
+        @"while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done\n"
+        @"old=\"${3:h}/.Retab-old.app\"\n"
+        @"rm -rf \"$old\"\n"
+        @"mv \"$3\" \"$old\" && { mv \"$2\" \"$3\" || mv \"$old\" \"$3\"; }\n"
+        @"rm -rf \"$old\" \"$2\"\n"
+        @"open \"$3\"\n";
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/bin/zsh"];
+    task.arguments = @[@"-c", script, @"retab-update", [NSString stringWithFormat:@"%d", NSProcessInfo.processInfo.processIdentifier], staged, app];
+    task.standardInput = task.standardOutput = task.standardError = [NSFileHandle fileHandleWithNullDevice];
+    if (![task launchAndReturnError:nil]) {
+        Log(@"update: the swap could not start");
+        [NSFileManager.defaultManager removeItemAtPath:staged error:nil];
+        _updating = NO;
+        [self openUpdate];
+        return;
+    }
+    Log(@"update: %@ is ready, restarting into it", _updateVersion);
+    [NSApp terminate:nil];
 }
 
 #pragma mark The window
@@ -1649,6 +1810,11 @@ static NSString *ShortcutName(UInt32 key, CGEventFlags flags) {
     NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"dev";
     [menu addItemWithTitle:[NSString stringWithFormat:@"Retab %@", version] action:nil keyEquivalent:@""];
     [menu addItemWithTitle:_trusted ? [NSString stringWithFormat:@"%@ switches apps", ShortcutName(_key, _heldFlags)] : @"Not working yet — see below" action:nil keyEquivalent:@""];
+    if (_updateNewer) {
+        NSString *title = _updating ? [NSString stringWithFormat:@"Updating to Retab %@…", _updateVersion] : [NSString stringWithFormat:@"Retab %@ is out — update", _updateVersion];
+        NSMenuItem *update = [menu addItemWithTitle:title action:_updating ? nil : @selector(installUpdate) keyEquivalent:@""];
+        update.target = self;
+    }
     [menu addItem:NSMenuItem.separatorItem];
 
     BOOL ax = AXIsProcessTrusted();

@@ -4,6 +4,14 @@ What changed in Retab, newest first.
 
 ## [Unreleased]
 
+## [0.1.2]
+
+Retab says when a new version is out, and updates itself.
+
+- Once a day Retab asks GitHub for the number of the newest release. A newer one shows as a line in the menu and a "•" next to the icon.
+- A click on that line downloads the new version, checks it against the release's checksum and the developer's signature, puts it in place of the running one and starts it. If that cannot be done, the release page opens.
+- Nothing about the user or the Mac is sent, and nothing is downloaded without a click. `defaults write app.retab.mac checkForUpdates -bool NO` switches the check off.
+
 ## [0.1.1]
 
 The first start says what is going on.
