@@ -6,7 +6,7 @@
 
 <img src="docs/press/retab-wide-1600x900.png" width="800" alt="Retab: Command-Tab that knows your Chrome profiles. The panel shows a row of app icons, four of them Chrome — Work, Personal, Client and incognito">
 
-*Retab*: Tab, done again. Made by [Markerloop](https://markerloop.com).
+*Retab*: Tab, done again. Made by [Markerloop](https://markerloop.com) · [retab.markerloop.com](https://retab.markerloop.com)
 
 Free to use, open source, MIT.
 
