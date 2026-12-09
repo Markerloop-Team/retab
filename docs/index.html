@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retab — Command-Tab that knows your Chrome profiles</title>
+<meta name="description" content="A small, free, open-source Mac app. Every Chrome profile gets its own icon in Command-Tab.">
+<meta property="og:title" content="Retab — Command-Tab that knows your Chrome profiles">
+<meta property="og:description" content="A small, free, open-source Mac app. Every Chrome profile gets its own icon in Command-Tab.">
+<meta property="og:image" content="https://retab.markerloop.com/press/retab-linkedin-1200x627.png">
+<meta property="og:url" content="https://retab.markerloop.com/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://retab.markerloop.com/">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root {
+    --bg: #0a0f1a;
+    --panel: #121a28;
+    --line: #223046;
+    --ink: #f2f5fa;
+    --dim: #a3aec0;
+    --faint: #6c788c;
+    --blue: #1aa3e0;
+    --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
+    background-image: radial-gradient(900px 520px at 18% -8%, rgba(26,163,224,.22), transparent 70%),
+                      radial-gradient(800px 520px at 92% 4%, rgba(120,84,200,.20), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  a { color: var(--ink); text-decoration-color: var(--faint); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--blue); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .mark { display: flex; align-items: center; gap: 10px; font: 700 21px/1 var(--sans); letter-spacing: -.01em; text-decoration: none; }
+  .mark img { border-radius: 8px; }
+  nav { display: flex; gap: 22px; font-size: 15px; }
+  nav a { color: var(--dim); text-decoration: none; }
+  nav a:hover { color: var(--ink); }
+
+  .hero { padding: 52px 0 0; text-align: center; }
+  .alpha {
+    display: inline-block; font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+    color: #8fd3f4; border: 1px solid #1d4d68; border-radius: 99px; padding: 7px 12px; margin-bottom: 26px;
+  }
+  h1 { font: 700 clamp(38px, 6.6vw, 68px)/1.05 var(--sans); letter-spacing: -.03em; margin: 0 0 20px; text-wrap: balance; }
+  .lede { max-width: 600px; margin: 0 auto 30px; color: var(--dim); font-size: 19px; text-wrap: pretty; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 13px 22px; border-radius: 99px; text-decoration: none;
+    font-weight: 600; font-size: 16px; border: 1px solid var(--line);
+  }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn.primary:hover { background: #fff; }
+  .btn:hover { border-color: var(--faint); }
+  .meta { margin-top: 14px; color: var(--faint); font-size: 14px; }
+
+  .shot { margin: 48px auto 0; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: #0d1420; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .cap { margin: 12px 0 0; color: var(--faint); font-size: 14px; }
+
+  section { padding: 72px 0 0; }
+  h2 { font: 700 clamp(26px, 4vw, 36px)/1.15 var(--sans); letter-spacing: -.02em; margin: 0 0 22px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 22px; }
+  .card h3 { font: 600 18px/1.3 var(--sans); margin: 0 0 8px; }
+  .card p { margin: 0; color: var(--dim); font-size: 16px; }
+
+  .steps { counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .steps div { border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; color: var(--dim); font-size: 15px; }
+  .steps div::before { counter-increment: s; content: counter(s); display: block; font: 700 24px/1 var(--sans); color: var(--blue); margin-bottom: 10px; }
+  .steps b { color: var(--ink); display: block; font-size: 16px; margin-bottom: 4px; }
+  .get { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; color: var(--faint); font-size: 14px; }
+  .note { color: var(--faint); font-size: 14px; margin: 18px 0 0; max-width: 680px; }
+
+  footer { margin-top: 80px; border-top: 1px solid var(--line); padding: 26px 0 0; color: var(--faint); font-size: 14px; text-align: center; }
+  footer a { color: var(--dim); }
+  .by { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 44px 0 52px; text-decoration: none; }
+  .by small { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  .by span { display: flex; align-items: center; gap: 10px; font: 700 20px/1 var(--sans); letter-spacing: -.01em; color: var(--ink); }
+  .by svg { display: block; }
+  .by:hover span { color: #fff; }
+
+  @media (max-width: 800px) {
+    .grid, .steps { grid-template-columns: 1fr; }
+    nav a.hide { display: none; }
+    .hero { padding-top: 30px; }
+    section { padding-top: 56px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="mark" href="#"><img src="icon.png" alt="" width="34" height="34">Retab</a>
+    <nav>
+      <a class="hide" href="#what">What it does</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Markerloop-Team/retab">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div class="alpha"><span data-version>v0.1.2</span> · early alpha · free · open source</div>
+    <h1>Command-Tab that knows your Chrome profiles.</h1>
+    <p class="lede">Retab is a small Mac app. If you use several Chrome profiles, each one gets its own icon in the app switcher, so you land in the right window.</p>
+    <div class="cta">
+      <a class="btn primary" data-dmg href="https://github.com/Markerloop-Team/retab/releases/download/v0.1.2/Retab-0.1.2.dmg">Download for Mac</a>
+      <a class="btn" href="https://github.com/Markerloop-Team/retab">View on GitHub</a>
+    </div>
+    <p class="meta">Under 1 MB · macOS 14 or newer · signed and notarised by Apple</p>
+
+    <div class="shot"><img src="panel.png" width="1488" height="384" alt="The Retab panel: a row of app icons, four of them Chrome — Work, Personal, Client and incognito"></div>
+    <p class="cap">Hold Command, press Tab. Same shortcut, same feel.</p>
+  </div>
+
+  <section id="what">
+    <h2>What it does</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>One icon per Chrome profile</h3>
+        <p>Work, personal, a client: each profile shows up by itself, with the account's picture and the colour you gave it in Chrome.</p>
+      </div>
+      <div class="card">
+        <h3>No apps without windows</h3>
+        <p>Apps that have no open window stay out of the list, so there is less to tab through.</p>
+      </div>
+      <div class="card">
+        <h3>Drop a link on a profile</h3>
+        <p>Drag a link or a file, press Command-Tab and drop it on an icon. It opens in that app, or in that Chrome profile.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <div class="get"><a class="btn primary" data-dmg href="https://github.com/Markerloop-Team/retab/releases/download/v0.1.2/Retab-0.1.2.dmg">Download Retab <span data-version-plain>0.1.2</span></a><span>Under 1 MB · macOS 14 or newer</span></div>
+    <div class="steps">
+      <div><b>Drag it in</b>Open the downloaded file and drag Retab into Applications. Then open Retab from Applications.</div>
+      <div><b>Say yes to macOS</b>macOS asks once whether to open an app downloaded from the internet. Click Open.</div>
+      <div><b>Allow Accessibility</b>A window asks for the one permission Retab needs. Once it is given, the window says Retab is ready.</div>
+    </div>
+    <p class="note">To update, Retab shows a line in its menu when a new version is out. Click it and Retab updates itself. To remove Retab, quit it and drag it to the Trash; the system's own switcher is back at once.</p>
+    <p class="note">Early alpha: Retab has been used on a few Macs with macOS 26 and Google Chrome in English. If something breaks, <a href="https://github.com/Markerloop-Team/retab/issues">open an issue</a>.</p>
+  </section>
+
+  <footer>
+    <span>MIT licence · <a href="https://github.com/Markerloop-Team/retab">Source on GitHub</a></span>
+  </footer>
+
+  <a class="by" href="https://markerloop.com" aria-label="Designed by Markerloop">
+    <small>Designed by</small>
+    <span><svg width="34" height="17" viewBox="249 375 502 250" fill="none" aria-hidden="true"><path d="M361.772 392.284C368.805 380.851 382.577 375.481 395.493 379.136C408.409 382.791 417.325 394.579 417.325 408.002V485.312L474.549 392.285C481.582 380.852 495.354 375.482 508.27 379.137C521.185 382.791 530.101 394.58 530.102 408.003L530.101 485.305L587.32 392.285C594.353 380.852 608.124 375.482 621.04 379.137C633.956 382.791 642.873 394.58 642.873 408.003L642.872 488.284L699.844 395.668L725.396 411.386L750.948 427.105L638.178 610.435L636.718 609.536C631.236 616.706 622.596 621.333 612.873 621.333C596.305 621.333 582.873 607.902 582.873 591.333L582.872 514.032L525.654 607.052C518.622 618.485 504.849 623.854 491.934 620.2C479.018 616.546 470.101 604.757 470.101 591.334L470.1 514.032L412.883 607.052C412.807 607.175 412.728 607.296 412.65 607.418C412.632 607.446 412.616 607.475 412.598 607.503C409.496 612.354 405.22 616.018 400.372 618.353C397.829 619.583 395.087 620.462 392.206 620.934C392.184 620.937 392.161 620.942 392.139 620.945C391.947 620.976 391.754 621.005 391.561 621.032C391.495 621.042 391.429 621.051 391.363 621.06C391.212 621.08 391.061 621.099 390.909 621.117C390.796 621.131 390.683 621.145 390.57 621.157C390.464 621.169 390.357 621.179 390.25 621.19C390.064 621.208 389.878 621.224 389.691 621.239C389.66 621.242 389.628 621.245 389.597 621.247C386.361 621.495 383.07 621.223 379.855 620.395C379.737 620.364 379.619 620.331 379.501 620.299C379.394 620.27 379.287 620.242 379.18 620.212C375.49 619.173 372.09 617.446 369.124 615.179C369.091 615.154 369.058 615.129 369.025 615.104C368.882 614.993 368.74 614.882 368.599 614.769C368.523 614.708 368.448 614.648 368.373 614.587C368.284 614.515 368.196 614.442 368.108 614.368C367.981 614.262 367.853 614.155 367.728 614.047C367.688 614.013 367.649 613.978 367.609 613.943C365.61 612.204 363.884 610.238 362.448 608.106C359.213 603.318 357.324 597.546 357.324 591.333L357.323 514.031L300.106 607.051L274.554 591.333L249 575.614L361.772 392.284Z" fill="#008ED0"/></svg>Markerloop</span>
+  </a>
+</div>
+
+<script>
+// Point the download buttons at the newest release; the links above stay as the fallback.
+fetch('https://api.github.com/repos/Markerloop-Team/retab/releases?per_page=5')
+  .then(r => r.ok ? r.json() : [])
+  .then(list => {
+    const rel = list.find(r => !r.draft && r.assets.some(a => a.name.endsWith('.dmg')));
+    if (!rel) return;
+    const dmg = rel.assets.find(a => a.name.endsWith('.dmg'));
+    const v = rel.tag_name.replace(/^v/, '');
+    document.querySelectorAll('[data-dmg]').forEach(a => { a.href = dmg.browser_download_url; });
+    document.querySelectorAll('[data-version]').forEach(e => { e.textContent = 'v' + v; });
+    document.querySelectorAll('[data-version-plain]').forEach(e => { e.textContent = v; });
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>
