@@ -42,7 +42,7 @@ Retab asks the system for a handful of shortcuts, the way any app gets a global 
 
 It never looks at your screen either: Retab takes no pictures of windows and does not ask for Screen Recording. Everything it shows comes from what apps tell the system's accessibility and from Chrome's settings file.
 
-Nothing leaves your Mac: there is no network code in Retab at all. It keeps a small log of what it did in `~/Library/Logs/Retab.log`; window titles are never written there.
+Nothing about you or your Mac leaves it. The only thing Retab asks the internet for is the number of the newest release, once a day. It keeps a small log of what it did in `~/Library/Logs/Retab.log`; window titles are never written there.
 
 ## Requirements
 
