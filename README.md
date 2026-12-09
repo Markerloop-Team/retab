@@ -10,7 +10,7 @@
 
 Free to use, open source, MIT.
 
-> **Early alpha.** Retab is new and has been used on one Mac (macOS 26, Google Chrome in English). Expect rough edges and tell us about them.
+> **Early alpha.** Retab is young and tested on macOS 26 with Google Chrome in English. If something goes wrong, tell us.
 
 ## Why
 
@@ -48,7 +48,7 @@ Nothing leaves your Mac: there is no network code in Retab at all. It keeps a sm
 
 | | |
 |---|---|
-| macOS | 14 Sonoma or newer. Used so far only on macOS 26. |
+| macOS | 14 Sonoma or newer. Tested on macOS 26. |
 | Browser | Google Chrome for profile pictures and colours. Other Chromium browsers get one icon per profile, with a letter instead of a picture. |
 | Permissions | Accessibility only — to read window titles and to bring one particular window forward. |
 | To build | Xcode Command Line Tools |
